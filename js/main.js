@@ -49,6 +49,11 @@ if ('IntersectionObserver' in window && clips.length) {
     });
   }, { rootMargin: '200px 0px' });
   clips.forEach(v => vo.observe(v));
+  // A clip that fails to load hides its tile instead of leaving a black box
+  clips.forEach(v => v.addEventListener('error', () => {
+    const tile = v.closest('.tile');
+    if (tile) tile.hidden = true;
+  }));
 } else {
   clips.forEach(tryPlay);
 }
@@ -79,9 +84,14 @@ if (reel && reduceMotion) {
     tryPlay(v);
   };
 
+  // Skip clips that failed to load so a missing file can't stall the reel
   const advance = () => {
     const cur = vids[idx];
-    idx = (idx + 1) % vids.length;
+    let n = idx, tries = 0;
+    do { n = (n + 1) % vids.length; } while (vids[n].dataset.broken && ++tries < vids.length);
+    if (vids[n].dataset.broken) { cur.classList.remove('is-on'); return; }
+    if (vids[n] === cur) { cur.currentTime = 0; tryPlay(cur); return; }
+    idx = n;
     const next = vids[idx];
     start(next);
     cur.classList.remove('is-on');
@@ -97,6 +107,10 @@ if (reel && reduceMotion) {
     };
     v.addEventListener('timeupdate', check);
     v.addEventListener('ended', check);
+    v.addEventListener('error', () => {
+      v.dataset.broken = '1';
+      if (v === vids[idx]) advance();
+    });
   });
 
   start(vids[0]);
